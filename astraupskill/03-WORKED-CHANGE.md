@@ -12,7 +12,7 @@ No eligible candidate is a normal result: cancellation commits with promotedBook
 
 ## Source excerpt
 
-From [src/services/bookingService.ts](../src/services/bookingService.ts).
+From [src/services/bookingService.ts](../src/services/bookingService.ts), lines 315-347. The UTC window helper it calls is `waitlistUtcWindow()` at `src/lib/time/timezone.ts:35-40`.
 
 ```ts
   private async promoteWaitlistIfPossible(session: RequestSession, booking: Awaited<ReturnType<BookingRepository["cancel"]>>) {

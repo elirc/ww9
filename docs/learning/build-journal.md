@@ -76,7 +76,7 @@
     - Why this beat the alternatives: the learning target is backend-oriented product engineering.
 
 ## Stage 6 — Verification
-- Built: focused tests in `tests/*.test.ts`, lint/build validation, and code-anchored docs.
+- Built: focused tests in `tests/*.test.ts`, lint/build validation, and code-anchored docs. (Later documentation pass: no `node_modules` exists in this checkout, so lint, build, and Vitest could not be re-run; the claim of lint/build validation is from the original build and is not re-verified here.)
 - Decisions:
   - Test depth
     - Why it matters: the project needs proof of correctness without turning into a testing tutorial.
@@ -117,7 +117,7 @@
   - `src/lib/time/availability.ts`
     - Verify slot generation compares intervals in the correct timezone.
   - `src/services/availabilityService.ts`
-    - Verify same-day window loading matches the resource's operational day.
+    - Verify same-day window loading matches the resource's operational day. (Post-review: as first shipped it did not. The window used `session.organizationTimezone` while slots used `resource.timezone`, which is exactly the bug this reviewer note was written to catch. It has since been fixed: `availabilityService.ts:30-36` loads the resource first and builds the window in its zone.)
 - Stronger reviewer flag: a junior reviewer may accept slot generation that "looks right"; a stronger reviewer checks timezone semantics and overlap math.
 
 ### Slice 3 — Booking lifecycle and audit trail
@@ -134,7 +134,7 @@
     - Verify `findConflicts()` overlap conditions and the `version` increment in `updateSchedule()`.
   - `src/lib/validation/bookingSchemas.ts`
     - Verify the duration refinement and required fields.
-- Stronger reviewer flag: a junior reviewer may approve the happy path; a stronger reviewer looks for invalid transitions and overlap race windows.
+- Stronger reviewer flag: a junior reviewer may approve the happy path; a stronger reviewer looks for invalid transitions and overlap race windows. (Post-review: the race window was real as first shipped. `findConflicts()` (`bookingService.ts:267`) and `create()` (`:184`) were separate statements with no transaction, and the header comment at `bookingService.ts:12` names this exact risk. Both now run inside `runSchedulingTransaction()` at Serializable isolation.)
 
 ### Slice 4 — Waitlist and cancellation follow-up
 - Purpose in one sentence: add waitlist creation and promotion after booking cancellations.
@@ -147,8 +147,8 @@
   - `src/services/bookingService.ts`
     - Verify `promoteWaitlistIfPossible()` only promotes entries that actually match the released slot window.
   - `src/repositories/waitlistRepository.ts`
-    - Verify the date/resource/status filters in `findActiveEntriesForResourceOnDate()`.
-- Stronger reviewer flag: a junior reviewer may think "oldest waitlist entry wins"; a stronger reviewer checks that requested windows are still respected.
+    - Verify the resource/status filters and FIFO ordering in `findActiveEntriesForResource()` (originally `findActiveEntriesForResourceOnDate()`, which also filtered by `desiredDate`).
+- Stronger reviewer flag: a junior reviewer may think "oldest waitlist entry wins"; a stronger reviewer checks that requested windows are still respected. (Post-review: as first shipped, windows were respected only when the entry and resource shared a timezone, because `entry.timezone` was never read, and the promoted booking took the canceled booking's full length. Both are fixed: `bookingService.ts:321-324` builds the window in the entry's zone and sizes the booking to `entry.durationMinutes`. The oldest eligible entry wins, with `id` as tie-breaker.)
 
 ### Slice 5 — Dashboard surface, tests, and docs
 - Purpose in one sentence: make the backend exercisable and document the real request flows.
@@ -166,3 +166,25 @@
   - `docs/learning/flow-traces.md`
     - Verify the traces match real function names and file paths.
 - Stronger reviewer flag: a junior reviewer may treat docs as optional polish; a stronger reviewer checks whether the docs actually match the code paths.
+
+## Post-Build Review Log
+
+A later documentation pass re-read every path and function name in these docs against the code. What changed and why:
+
+| Finding | Evidence | Where it is now documented |
+| --- | --- | --- |
+| Request-lifecycle steps listed Zod parsing before `withAuth()`; the code does the opposite in every route | `src/app/api/bookings/route.ts:36-37`, `cancel/route.ts:24-26`, `resources/route.ts:30-31` | `docs/architecture/request-lifecycle.md` |
+| "Platform admin" persona cannot sign in (no seeded membership) | `prisma/seed.ts:71-92`, `organizationRepository.ts:54-58` | README, auth doc, flow-traces scenario 1 |
+| `PLATFORM_ADMIN` "bypass" needs a membership in the org first | `organizationRepository.ts:54-58` | auth doc |
+| Availability window in org zone, slots in resource zone (since fixed) | now `availabilityService.ts:30-36` | flow-traces scenario 2 |
+| Waitlist promotion ignores `entry.timezone` (since fixed) | now `bookingService.ts:321-324` | flow-traces scenario 4 |
+| Seed computes times in host zone | `prisma/seed.ts:181-183` | flow-traces scenario 3 |
+| Check-then-insert and check-then-cancel races, no `$transaction` anywhere (since fixed) | now `src/lib/db/scheduling-transaction.ts:17-29`, `bookingRepository.ts:122-129` | request-lifecycle "Concurrency" |
+| Malformed JSON and Prisma unique violations surface as 500 | `responses.ts:46-56` | architecture README "Error Mapping" |
+| Session `issuedAt` never enforced | grep: only written at `demo-session/route.ts:26` | auth doc |
+| `.env.example` referenced but not committed | tracked file list | README |
+| `resourceRepository.ts` callers incomplete in its header and in load-bearing-files | `waitlistService.ts:52`, `bookingService.ts:260` | load-bearing-files |
+
+Family-pattern checks that came back **clean**: no header-trusting auth (no route reads identity headers); Zod errors map to 400, not 500; no stray `*/` inside comments; every permission guard is actually called (ten call sites, all in services); every tenant-owned read is scoped by `organizationId`; booking overlap is half-open, not inclusive; the session cookie is HMAC-signed.
+
+What a stronger next slice would be: a "Slice 6, correctness under concurrency". Most of it has since landed: the Serializable transaction helper, cancel-and-promote in one transaction, `cancel()`/`updateSchedule()` scoped by `organizationId`, status and version, and the workflow and repository tests (`tests/scheduling-workflows.test.ts`, `tests/repository-transactions.test.ts`). The `astraupskill/` course walks through it. Still open: a database exclusion constraint as a backstop, mapping `SyntaxError` and Prisma `P2002` to 4xx, and seeding the platform-admin membership.

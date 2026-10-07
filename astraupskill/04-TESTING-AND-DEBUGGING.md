@@ -12,7 +12,7 @@ When a test fails, inspect whether it concerns validation, time conversion, work
 
 ## Source excerpt
 
-From [tests/repository-transactions.test.ts](../tests/repository-transactions.test.ts).
+From [tests/repository-transactions.test.ts](../tests/repository-transactions.test.ts), lines 20-25. The in-memory transaction fixture is `fixture()` at `tests/scheduling-workflows.test.ts:13-39`; note its own comment at line 33 that it "is not evidence of live PostgreSQL isolation".
 
 ```ts
 it("bounded serializable retry repeats only recognized serialization failures",async()=>{

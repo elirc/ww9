@@ -12,7 +12,7 @@ These guarantees require different evidence. Query-shape assertions verify expec
 
 ## Source excerpt
 
-From [src/repositories/bookingRepository.ts](../src/repositories/bookingRepository.ts).
+From [src/repositories/bookingRepository.ts](../src/repositories/bookingRepository.ts), lines 122-130. `updateSchedule()` (lines 93-120) uses the same `where` shape. The senior note at line 107 still calls version checks future work, and is now out of date.
 
 ```ts
   async cancel(organizationId: string, bookingId: string, expectedVersion: number, cancellationReason: string) {

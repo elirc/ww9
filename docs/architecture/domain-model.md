@@ -71,3 +71,58 @@ erDiagram
 - Schema/model: `prisma/schema.prisma` — `model AuditLog`
 - Primary service owner: `src/repositories/auditLogRepository.ts` — `AuditLogRepository.create()`
 - Notes: append-only record of state-changing actions like `booking.created`, `booking.canceled`, and `waitlist.promoted`.
+
+## Constraints That Actually Exist In The Schema
+
+| Constraint | Line | Consequence |
+| --- | --- | --- |
+| `Organization.slug @unique` | `prisma/schema.prisma:55` | the session cookie can identify a tenant by slug safely |
+| `Membership @@unique([organizationId, userId])` | `:81` | one role per user per org, which is why `take: 1` in `organizationRepository.ts:45` is safe |
+| `Resource @@unique([organizationId, slug])` | `:103` | slugs are unique per tenant, not globally; a duplicate surfaces as a Prisma error and therefore a 500 (see `docs/architecture/README.md`, Error Mapping) |
+| `Customer @@unique([organizationId, email])` | `:152` | the same email can be a customer in two orgs |
+| `WaitlistEntry.promotedBookingId @unique` | `:197` | one waitlist entry per promoted booking, the 1:0..1 edge in the diagram |
+| `Booking @@index([organizationId, resourceId, startsAtUtc, endsAtUtc])` | `:180` | supports `findConflicts()`; it is an index, **not** an exclusion constraint, so the database will not stop two overlapping rows |
+
+There is no PostgreSQL `EXCLUDE USING gist` constraint and no check constraint on `startsAtUtc < endsAtUtc`. All overlap and ordering guarantees live in application code.
+
+## Enum Values: Declared vs Used
+
+| Enum | Values set by code | Declared but never written |
+| --- | --- | --- |
+| `BookingStatus` (`:23-28`) | `CONFIRMED` (default), `CANCELED` (`bookingRepository.ts:125`) | `RESCHEDULED`, `COMPLETED` |
+| `WaitlistStatus` (`:30-35`) | `ACTIVE` (`waitlistRepository.ts:46`), `PROMOTED` (`:73`) | `EXPIRED`, `CANCELED` |
+| `AvailabilityExceptionKind` (`:37-39`) | only `BLOCK` exists | n/a |
+
+Rescheduling mutates the row in place and bumps `rescheduleCount` and `version` (`bookingRepository.ts:114-115`); it never sets `RESCHEDULED`. Waitlist entries never expire, so an `ACTIVE` entry for a date in the past stays `ACTIVE` forever (nothing filters by date relative to now). Because promotion now loads every `ACTIVE` entry for the resource across all dates (`waitlistRepository.ts:55-68`), each cancellation re-examines those stale entries. They are skipped because their window cannot contain the released slot, but the scan grows with them.
+
+## Fields Worth A Second Look
+
+- `Resource.capacity Int @default(1)` (`:91`): no code reads it. Treat every resource as single-occupancy.
+- `Resource.isActive` (`:94`): only `findByIdWithSchedulingData()` filters on it (`resourceRepository.ts:59`). `listByOrganization()` and `findById()` do not, so inactive resources still appear in the list and can receive waitlist entries (`waitlistService.ts:52` uses `findById`).
+- `Booking.version` (`:171`): incremented on reschedule and cancel, and now also compared. Both writes require `version: expectedVersion` in their `where` (`bookingRepository.ts:105,124`), which makes it optimistic locking. The senior note at `bookingRepository.ts:107` still calls it a hook "for optimistic concurrency later".
+- `WaitlistEntry.desiredDate` / `desiredStartTimeLocal` / `desiredEndTimeLocal` are plain strings (`:191-193`). The Zod regex now accepts only real clock times, `00:00`-`23:59` (`src/lib/validation/waitlistSchemas.ts:19-20`). Promotion no longer compares these strings. It converts them to UTC instants with `waitlistUtcWindow()` (`src/lib/time/timezone.ts:35-40`).
+- `WaitlistEntry.timezone` (`:194`) is now used: promotion builds each entry's window in the entry's own zone (`bookingService.ts:321`). An earlier version ignored it; see `docs/learning/flow-traces.md`.
+- `AvailabilityRule.dayOfWeek` (`:111`) uses Luxon's numbering, 1 = Monday through 7 = Sunday, enforced by `resourceSchemas.ts:24` and compared with `DateTime.weekday` in `availability.ts:46,83`. Code that assumes JavaScript's `Date.getDay()` (0 = Sunday) would be off by one and would drop Sunday entirely.
+
+## Lifecycle Of A Booking
+
+```
+            create (POST /api/bookings)
+                    |
+                    v
+              +-----------+   reschedule (PATCH): same row, rescheduleCount+1, version+1
+              | CONFIRMED | <-------------------------------------------+
+              +-----------+ --------------------------------------------+
+                    |
+                    | cancel (POST .../cancel)
+                    v
+              +-----------+
+              | CANCELED  |   terminal: reschedule and cancel both return 409 INVALID_STATUS_TRANSITION
+              +-----------+   (bookingService.ts:101-103, 139-141)
+```
+
+## Exercises
+
+1. **Goal:** list every place that writes `Booking.status`. **Check:** you find exactly two: the schema default and `bookingRepository.ts:125`.
+2. **Goal:** explain why the `Booking` index does not prevent double-booking, and what prevents it today (the Serializable transaction in `src/lib/db/scheduling-transaction.ts`). **Check:** you can describe what an `EXCLUDE` constraint on `tstzrange(startsAtUtc, endsAtUtc)` per `resourceId` would add, and why Prisma would need a raw SQL migration for it.
+3. **Goal:** make inactive resources invisible to waitlist creation. **Check:** `findById()` filters `isActive: true` and a waitlist POST for an inactive resource returns 404 `RESOURCE_NOT_FOUND`.

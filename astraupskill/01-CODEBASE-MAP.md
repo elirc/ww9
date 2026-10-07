@@ -12,7 +12,7 @@ Time conversion lives in timezone.ts; availability rules and preview iteration l
 
 ## Source excerpt
 
-From [src/lib/db/scheduling-transaction.ts](../src/lib/db/scheduling-transaction.ts).
+From [src/lib/db/scheduling-transaction.ts](../src/lib/db/scheduling-transaction.ts), lines 10-29. The service side of the same boundary is `atomic()` at `src/services/bookingService.ts:37-40`, and the conditional writes are at `src/repositories/bookingRepository.ts:103-129` and `src/repositories/waitlistRepository.ts:70-76`.
 
 ```ts
 export interface SchedulingRepositories {

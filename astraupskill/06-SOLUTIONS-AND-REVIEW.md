@@ -12,7 +12,7 @@ For ambiguous local times without an offset, the helper selects the earlier poss
 
 ## Source excerpt
 
-From [src/lib/time/timezone.ts](../src/lib/time/timezone.ts).
+From [src/lib/time/timezone.ts](../src/lib/time/timezone.ts), lines 18-33. The gap and fold cases are pinned in `tests/time-boundaries.test.ts:5-12`.
 
 ```ts
 export function toUtcInterval(localStartIso: string, durationMinutes: number, timezone: string) {

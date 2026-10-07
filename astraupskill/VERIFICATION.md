@@ -1,6 +1,6 @@
 # Evidence, database scope and time policies
 
-The accepted command records below show the finite regression suite, static checks, Prisma client generation and production build used for this delivery. Each record includes exact arguments, terminal status and a project-local log. The test total comes from the actual Vitest summary. Failed or incomplete attempts remain historical evidence and are not counted as successful validation.
+The accepted command records below show the finite regression suite, static checks, Prisma client generation and production build used for this delivery. Each record includes exact arguments and terminal status. The project-local logs the records name were not committed to this repository, so only the JSON records below can be opened here. The test total comes from the actual Vitest summary. Failed or incomplete attempts remain historical evidence and are not counted as successful validation.
 
 Workflow tests exercise scoped transaction wiring, cancellation with and without promotion, requested duration, timezone conversion, FIFO selection, malformed and ineligible candidates, duplicate cancellation, create and reschedule, expected-version loss, wrong organization, lead time and late audit rollback. Repository tests inspect the real conditional predicates and bounded retry implementation. Time helpers have targeted gap, fold, local-date and invalid-step cases.
 
@@ -16,12 +16,12 @@ The waitlist query examines active entries across local dates to compare each en
 
 ## Recorded command evidence
 
-The full suite passed **26 tests**. Counts refer to tests, not commands.
+The full suite passed **26 tests**. Counts refer to tests, not commands. That matches the source: 21 `it` blocks across the seven files in `tests/`, plus one `it.each` with 5 cases in `tests/time-boundaries.test.ts:5`.
 
 | Check | Exact command arguments | Exit | Evidence |
 |---|---|---:|---|
-| `resume14-tests-03` | `["npm.cmd", "test", "--", "--maxWorkers=1", "--testTimeout=30000"]` | 0 | [record](evidence/resume14-tests-03.json), [log](evidence/resume14-tests-03.log) |
-| `resume14-types-01` | `["npm.cmd", "run", "typecheck"]` | 0 | [record](evidence/resume14-types-01.json), [log](evidence/resume14-types-01.log) |
-| `resume14-lint-01` | `["npm.cmd", "run", "lint"]` | 0 | [record](evidence/resume14-lint-01.json), [log](evidence/resume14-lint-01.log) |
-| `resume14-build-01` | `["npm.cmd", "run", "build", "--", "--webpack"]` | 0 | [record](evidence/resume14-build-01.json), [log](evidence/resume14-build-01.log) |
-| `resume14-generate-01` | `["npm.cmd", "run", "prisma:generate"]` | 0 | [record](evidence/resume14-generate-01.json), [log](evidence/resume14-generate-01.log) |
+| `resume14-tests-03` | `["npm.cmd", "test", "--", "--maxWorkers=1", "--testTimeout=30000"]` | 0 | [record](evidence/resume14-tests-03.json) (log not committed) |
+| `resume14-types-01` | `["npm.cmd", "run", "typecheck"]` | 0 | [record](evidence/resume14-types-01.json) (log not committed) |
+| `resume14-lint-01` | `["npm.cmd", "run", "lint"]` | 0 | [record](evidence/resume14-lint-01.json) (log not committed) |
+| `resume14-build-01` | `["npm.cmd", "run", "build", "--", "--webpack"]` | 0 | [record](evidence/resume14-build-01.json) (log not committed) |
+| `resume14-generate-01` | `["npm.cmd", "run", "prisma:generate"]` | 0 | [record](evidence/resume14-generate-01.json) (log not committed) |

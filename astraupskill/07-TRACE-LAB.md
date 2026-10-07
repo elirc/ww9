@@ -12,7 +12,7 @@ Finally inspect the retry exhaustion test. Three recognized serialization failur
 
 ## Source excerpt
 
-From [src/services/bookingService.ts](../src/services/bookingService.ts).
+From [src/services/bookingService.ts](../src/services/bookingService.ts), lines 37-40. Every write method calls it after its permission check and parse, for example `createBooking()` at line 76 and `cancelBooking()` at line 131.
 
 ```ts
   private atomic<T>(work: (service: BookingService) => Promise<T>): Promise<T> {
